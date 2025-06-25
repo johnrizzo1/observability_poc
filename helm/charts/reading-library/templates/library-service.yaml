@@ -1,0 +1,21 @@
+{{- if .Values.library.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.library.name }}
+  labels:
+    app: {{ .Values.library.name }}
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  type: {{ .Values.library.service.type }}
+  ports:
+  - port: {{ .Values.library.service.port }}
+    targetPort: {{ .Values.library.service.targetPort }}
+    protocol: TCP
+    name: http
+  selector:
+    app: {{ .Values.library.name }}
+    release: {{ .Release.Name }}
+{{- end -}}

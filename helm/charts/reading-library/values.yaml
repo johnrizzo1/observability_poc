@@ -1,0 +1,306 @@
+# Reading Library Application Values
+
+# WebUI Service
+webui:
+  enabled: true
+  name: webui-service
+  replicaCount: 2
+  image:
+    repository: reading-library/webui
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  
+  service:
+    type: ClusterIP
+    port: 3000
+    targetPort: 3000
+  
+  ingress:
+    enabled: true
+    className: nginx
+    annotations: {}
+    hosts:
+      - host: library.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+  
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  
+  env:
+    - name: LIBRARY_SERVICE_URL
+      value: "http://library-service:8000"
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: "http://tempo-distributed-distributor:4317"
+    - name: NODE_ENV
+      value: "production"
+
+# Library Service
+library:
+  enabled: true
+  name: library-service
+  replicaCount: 3
+  image:
+    repository: reading-library/library
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  
+  service:
+    type: ClusterIP
+    port: 8000
+    targetPort: 8000
+  
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  
+  env:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: "http://tempo-distributed-distributor:4317"
+    - name: PYROSCOPE_SERVER
+      value: "http://pyroscope:4040"
+
+# Observability Stack Configuration
+prometheus:
+  enabled: true
+  alertmanager:
+    enabled: false
+  pushgateway:
+    enabled: false
+  server:
+    persistentVolume:
+      enabled: true
+      size: 10Gi
+    global:
+      scrape_interval: 15s
+  serverFiles:
+    prometheus.yml:
+      scrape_configs:
+        - job_name: 'library-service'
+          kubernetes_sd_configs:
+            - role: service
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_service_name]
+              regex: library-service
+              action: keep
+          metrics_path: '/metrics'
+        
+        - job_name: 'webui-service'
+          kubernetes_sd_configs:
+            - role: service
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_service_name]
+              regex: webui-service
+              action: keep
+          metrics_path: '/metrics'
+
+loki-stack:
+  enabled: true
+  loki:
+    enabled: true
+    persistence:
+      enabled: true
+      size: 10Gi
+  promtail:
+    enabled: true
+  grafana:
+    enabled: false  # We use separate Grafana installation
+
+tempo-distributed:
+  enabled: true
+  gateway:
+    enabled: true
+  distributor:
+    config:
+      receivers:
+        otlp:
+          protocols:
+            grpc:
+              endpoint: 0.0.0.0:4317
+            http:
+              endpoint: 0.0.0.0:4318
+
+grafana:
+  enabled: true
+  adminPassword: admin
+  persistence:
+    enabled: true
+    size: 1Gi
+  
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://prometheus-server
+          access: proxy
+          isDefault: true
+        
+        - name: Loki
+          type: loki
+          url: http://loki:3100
+          access: proxy
+        
+        - name: Tempo
+          type: tempo
+          url: http://tempo-distributed-query-frontend:3100
+          access: proxy
+  
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: ''
+          type: file
+          disableDeletion: false
+          updateIntervalSeconds: 10
+          allowUiUpdates: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+  
+  dashboards:
+    default:
+      library-app:
+        json: |
+          {
+            "annotations": {
+              "list": [
+                {
+                  "builtIn": 1,
+                  "datasource": "-- Grafana --",
+                  "enable": true,
+                  "hide": true,
+                  "iconColor": "rgba(0, 211, 255, 1)",
+                  "name": "Annotations & Alerts",
+                  "type": "dashboard"
+                }
+              ]
+            },
+            "editable": true,
+            "gnetId": null,
+            "graphTooltip": 0,
+            "id": null,
+            "links": [],
+            "panels": [
+              {
+                "datasource": "Prometheus",
+                "fieldConfig": {
+                  "defaults": {
+                    "color": {
+                      "mode": "palette-classic"
+                    },
+                    "custom": {
+                      "axisLabel": "",
+                      "axisPlacement": "auto",
+                      "barAlignment": 0,
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "gradientMode": "none",
+                      "hideFrom": {
+                        "tooltip": false,
+                        "viz": false,
+                        "legend": false
+                      },
+                      "lineInterpolation": "linear",
+                      "lineWidth": 1,
+                      "pointSize": 5,
+                      "scaleDistribution": {
+                        "type": "linear"
+                      },
+                      "showPoints": "never",
+                      "spanNulls": true,
+                      "stacking": {
+                        "group": "A",
+                        "mode": "none"
+                      },
+                      "thresholdsStyle": {
+                        "mode": "off"
+                      }
+                    },
+                    "mappings": [],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "red",
+                          "value": 80
+                        }
+                      ]
+                    },
+                    "unit": "reqps"
+                  },
+                  "overrides": []
+                },
+                "gridPos": {
+                  "h": 8,
+                  "w": 12,
+                  "x": 0,
+                  "y": 0
+                },
+                "id": 2,
+                "options": {
+                  "legend": {
+                    "calcs": [],
+                    "displayMode": "list",
+                    "placement": "bottom"
+                  },
+                  "tooltip": {
+                    "mode": "single"
+                  }
+                },
+                "pluginVersion": "8.0.0",
+                "targets": [
+                  {
+                    "expr": "sum(rate(webui_http_requests_total[5m])) by (method)",
+                    "refId": "A"
+                  }
+                ],
+                "title": "WebUI Request Rate",
+                "type": "timeseries"
+              }
+            ],
+            "refresh": "10s",
+            "schemaVersion": 27,
+            "style": "dark",
+            "tags": [],
+            "templating": {
+              "list": []
+            },
+            "time": {
+              "from": "now-30m",
+              "to": "now"
+            },
+            "timepicker": {},
+            "timezone": "",
+            "title": "Library Application",
+            "uid": "library-app",
+            "version": 0
+          }
+
+# Additional services
+pyroscope:
+  enabled: false  # Enable if you want profiling
+
+# ServiceMonitor for Prometheus Operator (if used)
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  path: /metrics

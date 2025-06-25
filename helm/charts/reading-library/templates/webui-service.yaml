@@ -1,0 +1,21 @@
+{{- if .Values.webui.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.webui.name }}
+  labels:
+    app: {{ .Values.webui.name }}
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  type: {{ .Values.webui.service.type }}
+  ports:
+  - port: {{ .Values.webui.service.port }}
+    targetPort: {{ .Values.webui.service.targetPort }}
+    protocol: TCP
+    name: http
+  selector:
+    app: {{ .Values.webui.name }}
+    release: {{ .Release.Name }}
+{{- end -}}

@@ -1,0 +1,49 @@
+{{- if .Values.library.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.library.name }}
+  labels:
+    app: {{ .Values.library.name }}
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.library.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Values.library.name }}
+      release: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.library.name }}
+        release: {{ .Release.Name }}
+    spec:
+      containers:
+      - name: {{ .Values.library.name }}
+        image: "{{ .Values.library.image.repository }}:{{ .Values.library.image.tag }}"
+        imagePullPolicy: {{ .Values.library.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.library.service.targetPort }}
+          name: http
+        env:
+        {{- range .Values.library.env }}
+        - name: {{ .name }}
+          value: {{ .value | quote }}
+        {{- end }}
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          {{- toYaml .Values.library.resources | nindent 10 }}
+{{- end -}}

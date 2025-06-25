@@ -1,0 +1,162 @@
+services:
+  # Application Services
+  library-service:
+    build: ./services/library
+    ports:
+      - "8000:8000"
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+      - PYROSCOPE_SERVER=http://pyroscope:4040
+      - PYTHONUNBUFFERED=1
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=library"
+    labels:
+      - "service=library"
+      - "profiling.enabled=true"
+    networks:
+      - observability
+
+  webui-service:
+    build: ./services/webui
+    ports:
+      - "3001:3000"
+    environment:
+      - LIBRARY_SERVICE_URL=http://library-service:8000
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+      - NODE_ENV=production
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service=webui"
+    labels:
+      - "service=webui"
+      - "profiling.nodejs=true"
+    depends_on:
+      - library-service
+    networks:
+      - observability
+
+  # Observability Stack
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9091:9090" # podman kind cluster runs on port 9090
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - observability
+
+  loki:
+    image: grafana/loki:latest
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./observability/loki-config.yml:/etc/loki/local-config.yaml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - observability
+
+  tempo:
+    image: grafana/tempo:latest
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./observability/tempo-config.yml:/etc/tempo.yaml
+      - tempo-data:/var/tempo
+    command: -config.file=/etc/tempo.yaml
+    user: "0"
+    networks:
+      - observability
+
+  mimir:
+    image: grafana/mimir:latest
+    ports:
+      - "9009:9009"
+    volumes:
+      - ./observability/mimir-config.yml:/etc/mimir.yaml
+      - mimir-data:/data
+    command: -config.file=/etc/mimir.yaml
+    networks:
+      - observability
+
+  pyroscope:
+    image: pyroscope/pyroscope:latest
+    ports:
+      - "4040:4040"
+    command: ["server"]
+    environment:
+      - PYROSCOPE_LOG_LEVEL=info
+    networks:
+      - observability
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+      - mimir
+      - pyroscope
+    networks:
+      - observability
+
+  # Grafana Alloy for profiling collection
+  alloy:
+    image: grafana/alloy:latest
+    ports:
+      - "12345:12345"
+    volumes:
+      - ./observability/alloy-config.alloy:/etc/alloy/config.alloy
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    depends_on:
+      - pyroscope
+      - mimir
+    networks:
+      - observability
+
+  # Promtail for log collection
+  promtail:
+    image: grafana/promtail:latest
+    volumes:
+      - ./observability/promtail-config.yml:/etc/promtail/config.yml
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+    networks:
+      - observability
+
+networks:
+  observability:
+    driver: bridge
+
+volumes:
+  prometheus-data:
+  loki-data:
+  tempo-data:
+  mimir-data:
+  grafana-data:

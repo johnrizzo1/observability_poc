@@ -1,0 +1,120 @@
+// Grafana Alloy configuration for profiling collection
+
+// Discover Python services for profiling
+discovery.docker "python_services" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+
+	filter {
+		name   = "label"
+		values = ["profiling.enabled=true"]
+	}
+}
+
+// Discover Node.js services for profiling  
+discovery.docker "nodejs_services" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+
+	filter {
+		name   = "label"
+		values = ["profiling.nodejs=true"]
+	}
+}
+
+// Scrape Python profiles using pyroscope format
+pyroscope.scrape "python_profiles" {
+	targets    = discovery.docker.python_services.targets
+	forward_to = [pyroscope.write.pyroscope.receiver]
+	
+	profiling_config {
+		profile.process_cpu {
+			enabled = true
+		}
+		profile.godeltaprof_memory {
+			enabled = true
+		}
+		profile.memory {
+			enabled = true
+		}
+		profile.godeltaprof_mutex {
+			enabled = true
+		}
+		profile.mutex {
+			enabled = true
+		}
+		profile.godeltaprof_block {
+			enabled = true
+		}
+		profile.block {
+			enabled = true
+		}
+		profile.goroutine {
+			enabled = true
+		}
+	}
+}
+
+// Scrape Node.js profiles
+pyroscope.scrape "nodejs_profiles" {
+	targets    = discovery.docker.nodejs_services.targets
+	forward_to = [pyroscope.write.pyroscope.receiver]
+	
+	profiling_config {
+		profile.process_cpu {
+			enabled = true
+		}
+		profile.memory {
+			enabled = true
+		}
+	}
+}
+
+// Write profiles to Pyroscope
+pyroscope.write "pyroscope" {
+	endpoint {
+		url = "http://pyroscope:4040"
+	}
+}
+
+// Additional static targets for services with custom profiling endpoints
+pyroscope.scrape "library_service" {
+	targets = [
+		{
+			"__address__"      = "library-service:8000",
+			"service_name"     = "library-service",
+			"__profile_path__" = "/debug/pprof",
+		},
+	]
+	forward_to = [pyroscope.write.pyroscope.receiver]
+	
+	profiling_config {
+		profile.process_cpu {
+			enabled = true
+		}
+		profile.memory {
+			enabled = true
+		}
+	}
+}
+
+// Collect Pyroscope metrics
+prometheus.scrape "pyroscope_metrics" {
+	targets = [
+		{"__address__" = "pyroscope:4040"},
+	]
+	forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+// Write metrics to Mimir
+prometheus.remote_write "mimir" {
+	endpoint {
+		url = "http://mimir:9009/api/v1/push"
+	}
+}
+
+// Logging
+logging {
+	level  = "info"
+	format = "logfmt"
+}
