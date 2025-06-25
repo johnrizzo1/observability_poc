@@ -1,0 +1,20 @@
+{{- if .Values.pyroscope.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "observability-stack.fullname" . }}-pyroscope
+  namespace: {{ .Values.global.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "observability-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pyroscope
+spec:
+  type: {{ .Values.pyroscope.service.type }}
+  ports:
+    - port: {{ .Values.pyroscope.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "observability-stack.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: pyroscope
+{{- end }}

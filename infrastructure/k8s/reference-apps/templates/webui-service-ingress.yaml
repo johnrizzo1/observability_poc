@@ -1,0 +1,43 @@
+{{- if and .Values.webuiService.enabled .Values.webuiService.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "reference-apps.fullname" . }}-webui-service
+  labels:
+    {{- include "reference-apps.webuiService.labels" . | nindent 4 }}
+  {{- with .Values.webuiService.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.webuiService.ingress.className }}
+  ingressClassName: {{ .Values.webuiService.ingress.className }}
+  {{- end }}
+  {{- if .Values.webuiService.ingress.tls }}
+  tls:
+    {{- range .Values.webuiService.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range .Values.webuiService.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            {{- if .pathType }}
+            pathType: {{ .pathType }}
+            {{- end }}
+            backend:
+              service:
+                name: {{ include "reference-apps.fullname" $ }}-webui-service
+                port:
+                  number: {{ $.Values.webuiService.service.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}

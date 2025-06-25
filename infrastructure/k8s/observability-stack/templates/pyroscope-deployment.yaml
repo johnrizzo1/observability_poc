@@ -1,0 +1,58 @@
+{{- if .Values.pyroscope.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "observability-stack.fullname" . }}-pyroscope
+  namespace: {{ .Values.global.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "observability-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: pyroscope
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "observability-stack.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: pyroscope
+  template:
+    metadata:
+      labels:
+        {{- include "observability-stack.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: pyroscope
+    spec:
+      containers:
+      - name: pyroscope
+        image: "{{ .Values.pyroscope.image.repository }}:{{ .Values.pyroscope.image.tag }}"
+        imagePullPolicy: {{ .Values.pyroscope.image.pullPolicy }}
+        args:
+          - "server"
+        env:
+          - name: PYROSCOPE_LOG_LEVEL
+            value: "info"
+        ports:
+          - name: http
+            containerPort: 4040
+            protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+          - name: data
+            mountPath: /var/lib/pyroscope
+      volumes:
+        - name: data
+          {{- if .Values.pyroscope.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "observability-stack.fullname" . }}-pyroscope
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+{{- end }}

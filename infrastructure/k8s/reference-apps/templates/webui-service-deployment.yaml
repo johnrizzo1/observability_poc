@@ -1,0 +1,65 @@
+{{- if .Values.webuiService.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "reference-apps.fullname" . }}-webui-service
+  labels:
+    {{- include "reference-apps.webuiService.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.webuiService.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "reference-apps.webuiService.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- with .Values.webuiService.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "reference-apps.webuiService.selectorLabels" . | nindent 8 }}
+        {{- with .Values.webuiService.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "reference-apps.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: webui-service
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ include "reference-apps.imageRegistry" . }}{{ .Values.webuiService.image.repository }}:{{ .Values.webuiService.image.tag }}"
+          imagePullPolicy: {{ .Values.webuiService.image.pullPolicy | default (include "reference-apps.imagePullPolicy" .) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.webuiService.service.targetPort }}
+              protocol: TCP
+          env:
+            {{- range $key, $value := .Values.webuiService.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.webuiService.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.webuiService.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.webuiService.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

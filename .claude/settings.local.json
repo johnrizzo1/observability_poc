@@ -6,7 +6,13 @@
       "Bash(npm install)",
       "Bash(make:*)",
       "Bash(lsof:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(kubectl get pods:*)",
+      "Bash(kubectl get:*)",
+      "Bash(helm repo add:*)",
+      "Bash(helm repo:*)",
+      "Bash(kubectl config:*)",
+      "Bash(kubectl wait:*)"
     ],
     "deny": []
   }

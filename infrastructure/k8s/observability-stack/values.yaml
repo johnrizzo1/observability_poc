@@ -1,0 +1,289 @@
+# Global values
+global:
+  storageClass: ""  # Uses default storage class
+  namespace: observability
+
+# Grafana configuration
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: admin
+  
+  persistence:
+    enabled: true
+    size: 1Gi
+    
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://{{ .Release.Name }}-prometheus-server.{{ .Release.Namespace }}.svc.cluster.local
+          access: proxy
+          isDefault: true
+          
+        - name: Loki
+          type: loki
+          url: http://{{ .Release.Name }}-loki.{{ .Release.Namespace }}.svc.cluster.local:3100
+          access: proxy
+          jsonData:
+            httpHeaderName1: "X-Scope-OrgID"
+          secureJsonData:
+            httpHeaderValue1: "1"
+          
+        - name: Tempo
+          type: tempo
+          url: http://{{ .Release.Name }}-tempo.{{ .Release.Namespace }}.svc.cluster.local:3100
+          access: proxy
+          jsonData:
+            httpMethod: GET
+            tracesToMetrics:
+              datasourceUid: prometheus
+              tags: [{ key: 'service.name', value: 'service' }]
+              queries:
+                - name: 'Request rate'
+                  query: 'sum(rate(tempo_spanmetrics_calls_total{$__tags}[5m]))'
+            tracesToLogs:
+              datasourceUid: loki
+              tags: ['service']
+              mappedTags: [{ key: 'service.name', value: 'service' }]
+              mapTagNamesEnabled: true
+              spanStartTimeShift: '1h'
+              spanEndTimeShift: '1h'
+              filterByTraceID: true
+              filterBySpanID: true
+            serviceMap:
+              datasourceUid: prometheus
+            nodeGraph:
+              enabled: true
+            search:
+              hide: false
+            lokiSearch:
+              datasourceUid: loki
+              
+        - name: Mimir
+          type: prometheus
+          url: http://{{ .Release.Name }}-mimir-distributed-nginx.{{ .Release.Namespace }}.svc.cluster.local/prometheus
+          access: proxy
+          
+        - name: Pyroscope
+          type: pyroscope
+          url: http://{{ .Release.Name }}-pyroscope.{{ .Release.Namespace }}.svc.cluster.local:4040
+          access: proxy
+  
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - grafana.local
+    path: /
+    
+  sidecar:
+    dashboards:
+      enabled: true
+      
+# Prometheus configuration
+prometheus:
+  enabled: true
+  
+  server:
+    persistentVolume:
+      enabled: true
+      size: 1Gi
+      
+    ingress:
+      enabled: true
+      ingressClassName: traefik
+      hosts:
+        - prometheus.local
+        
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+      
+  alertmanager:
+    enabled: false
+    
+  kube-state-metrics:
+    enabled: false
+    
+  prometheus-node-exporter:
+    enabled: false
+    
+  prometheus-pushgateway:
+    enabled: false
+
+# Loki configuration
+loki:
+  enabled: true
+  
+  # Use single binary deployment for simplicity
+  deploymentMode: SingleBinary
+  
+  loki:
+    auth_enabled: false
+    
+    storage:
+      type: filesystem
+      
+    schemaConfig:
+      configs:
+        - from: 2024-01-01
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index:
+            prefix: index_
+            period: 24h
+            
+    limits_config:
+      retention_period: 168h  # 7 days
+      
+  singleBinary:
+    replicas: 1
+    persistence:
+      enabled: true
+      size: 1Gi
+      
+  # Disable distributed components
+  backend:
+    replicas: 0
+  read:
+    replicas: 0  
+  write:
+    replicas: 0
+    
+  # Disable gateway for single binary mode
+  gateway:
+    enabled: false
+    
+  # Disable ingress for now due to complex path handling
+  ingress:
+    enabled: false
+
+# Tempo configuration
+tempo:
+  enabled: true
+  
+  tempo:
+    storage:
+      trace:
+        backend: local
+        local:
+          path: /var/tempo/traces
+        wal:
+          path: /var/tempo/wal
+          
+    persistence:
+      enabled: true
+      size: 1Gi
+      
+  queryFrontend:
+    enabled: true
+    
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - host: tempo.local
+        paths:
+          - path: /
+            pathType: Prefix
+
+# Mimir configuration
+mimir-distributed:
+  enabled: true
+  
+  mimir:
+    structuredConfig:
+      limits:
+        ingestion_rate: 10000
+        ingestion_burst_size: 20000
+        
+  ingester:
+    persistentVolume:
+      enabled: true
+      size: 1Gi
+      
+  store_gateway:
+    persistentVolume:
+      enabled: true
+      size: 1Gi
+      
+  compactor:
+    persistentVolume:
+      enabled: true
+      size: 1Gi
+      
+  nginx:
+    enabled: true
+    ingress:
+      enabled: true
+      ingressClassName: traefik
+      hosts:
+        - host: mimir.local
+          paths:
+            - path: /
+              pathType: Prefix
+
+# Promtail configuration
+promtail:
+  enabled: true
+  
+  config:
+    clients:
+      - url: http://{{ .Release.Name }}-loki:3100/loki/api/v1/push
+        
+    positions:
+      filename: /run/promtail/positions.yaml
+      
+    scrape_configs:
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels:
+              - __meta_kubernetes_pod_node_name
+            target_label: __host__
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - action: replace
+            source_labels:
+              - __meta_kubernetes_namespace
+            target_label: namespace
+          - action: replace
+            source_labels:
+              - __meta_kubernetes_pod_name
+            target_label: pod
+          - replacement: /var/log/pods/*$1/*.log
+            separator: /
+            source_labels:
+              - __meta_kubernetes_pod_uid
+              - __meta_kubernetes_pod_container_name
+            target_label: __path__
+
+# Pyroscope configuration (custom deployment)
+pyroscope:
+  enabled: true
+  image:
+    repository: pyroscope/pyroscope
+    tag: latest
+    pullPolicy: IfNotPresent
+    
+  persistence:
+    enabled: true
+    size: 1Gi
+    
+  ingress:
+    enabled: true
+    className: traefik
+    hosts:
+      - host: pyroscope.local
+        paths:
+          - path: /
+            pathType: Prefix
+            
+  service:
+    type: ClusterIP
+    port: 4040
