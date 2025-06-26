@@ -150,16 +150,15 @@ make build
 # Tag and push to your registry (replace with your registry)
 docker tag observability_poc-library-service:latest your-registry/library-service:latest
 docker tag observability_poc-webui-service:latest your-registry/webui-service:latest
-docker push your-registry/library-service:latest
-docker push your-registry/webui-service:latest
+# docker push your-registry/library-service:latest
+# docker push your-registry/webui-service:latest
 ```
 
 2. **Deploy applications:**
 
 ```bash
 cd infrastructure/k8s/reference-apps
-helm install reference-apps . \
-  --namespace default \
+helm install reference-apps . --namespace reference-apps --create-namespace \
   --set libraryService.image.repository=your-registry/library-service \
   --set webuiService.image.repository=your-registry/webui-service
 ```

@@ -1,4 +1,4 @@
-{{- if .Values.grafana.enabled }}
+{{- if .Values.alloy.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -9,11 +9,12 @@ metadata:
     app.kubernetes.io/component: alloy
 data:
   config.alloy: |
+    // Discover pods with profiling enabled
     discovery.kubernetes "pods" {
       role = "pod"
     }
     
-    discovery.relabel "pods" {
+    discovery.relabel "profiling_pods" {
       targets = discovery.kubernetes.pods.targets
       
       rule {
@@ -36,11 +37,81 @@ data:
         source_labels = ["__meta_kubernetes_pod_label_app"]
         target_label = "app"
       }
+      
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_service"]
+        target_label = "service_name"
+      }
     }
     
-    pyroscope.scrape "pods" {
-      targets = discovery.relabel.pods.output
-      forward_to = [pyroscope.write.endpoint.receiver]
+    // Discover Node.js services for profiling
+    discovery.relabel "nodejs_pods" {
+      targets = discovery.kubernetes.pods.targets
+      
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_profiling_nodejs"]
+        regex = "true"
+        action = "keep"
+      }
+      
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label = "namespace"
+      }
+      
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label = "pod"
+      }
+      
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        target_label = "app"
+      }
+      
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_service"]
+        target_label = "service_name"
+      }
+    }
+    
+    // Scrape Python profiles
+    pyroscope.scrape "python_profiles" {
+      targets = discovery.relabel.profiling_pods.output
+      forward_to = [pyroscope.write.pyroscope.receiver]
+      
+      profiling_config {
+        profile.process_cpu {
+          enabled = true
+        }
+        profile.godeltaprof_memory {
+          enabled = true
+        }
+        profile.memory {
+          enabled = true
+        }
+        profile.godeltaprof_mutex {
+          enabled = true
+        }
+        profile.mutex {
+          enabled = true
+        }
+        profile.godeltaprof_block {
+          enabled = true
+        }
+        profile.block {
+          enabled = true
+        }
+        profile.goroutine {
+          enabled = true
+        }
+      }
+    }
+    
+    // Scrape Node.js profiles
+    pyroscope.scrape "nodejs_profiles" {
+      targets = discovery.relabel.nodejs_pods.output
+      forward_to = [pyroscope.write.pyroscope.receiver]
       
       profiling_config {
         profile.process_cpu {
@@ -49,21 +120,34 @@ data:
         profile.memory {
           enabled = true
         }
-        profile.goroutine {
-          enabled = true
-        }
-        profile.block {
-          enabled = true
-        }
-        profile.mutex {
-          enabled = true
-        }
       }
     }
     
-    pyroscope.write "endpoint" {
+    // Write profiles to Pyroscope
+    pyroscope.write "pyroscope" {
       endpoint {
         url = "http://{{ include "observability-stack.fullname" . }}-pyroscope:4040"
       }
+    }
+    
+    // Collect Pyroscope metrics
+    prometheus.scrape "pyroscope_metrics" {
+      targets = [
+        {"__address__" = "{{ include "observability-stack.fullname" . }}-pyroscope:4040"},
+      ]
+      forward_to = [prometheus.remote_write.mimir.receiver]
+    }
+    
+    // Write metrics to Mimir
+    prometheus.remote_write "mimir" {
+      endpoint {
+        url = "http://{{ include "observability-stack.fullname" . }}-mimir-distributed-nginx:80/api/v1/push"
+      }
+    }
+    
+    // Logging
+    logging {
+      level  = "info"
+      format = "logfmt"
     }
 {{- end }}

@@ -1,4 +1,4 @@
-{{- if .Values.grafana.enabled }}
+{{- if .Values.alloy.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,15 +22,15 @@ spec:
       serviceAccountName: {{ include "observability-stack.fullname" . }}-alloy
       containers:
       - name: alloy
-        image: grafana/alloy:latest
-        imagePullPolicy: IfNotPresent
+        image: "{{ .Values.alloy.image.repository }}:{{ .Values.alloy.image.tag }}"
+        imagePullPolicy: {{ .Values.alloy.image.pullPolicy }}
         args:
           - run
           - /etc/alloy/config.alloy
           - --storage.path=/var/lib/alloy/data
         ports:
           - name: http
-            containerPort: 12345
+            containerPort: {{ .Values.alloy.service.port }}
             protocol: TCP
         volumeMounts:
           - name: config

@@ -73,10 +73,7 @@ libraryService:
     profiling.enabled: "true"
     
   # Pod labels
-  podLabels:
-    app.kubernetes.io/component: backend
-    service: library-service
-    profiling.enabled: "true"
+  podLabels: {}
 
 # WebUI Service configuration
 webuiService:
@@ -145,10 +142,7 @@ webuiService:
     profiling.nodejs: "true"
     
   # Pod labels
-  podLabels:
-    app.kubernetes.io/component: frontend
-    service: webui-service
-    profiling.nodejs: "true"
+  podLabels: {}
 
 # Service Account
 serviceAccount:

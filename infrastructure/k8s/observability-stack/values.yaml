@@ -62,11 +62,6 @@ grafana:
             lokiSearch:
               datasourceUid: loki
               
-        - name: Mimir
-          type: prometheus
-          url: http://{{ .Release.Name }}-mimir-distributed-nginx.{{ .Release.Namespace }}.svc.cluster.local/prometheus
-          access: proxy
-          
         - name: Pyroscope
           type: pyroscope
           url: http://{{ .Release.Name }}-pyroscope.{{ .Release.Namespace }}.svc.cluster.local:4040
@@ -102,6 +97,36 @@ prometheus:
       scrape_interval: 15s
       evaluation_interval: 15s
       
+    # Custom scrape configurations
+    extraScrapeConfigs: |
+      - job_name: 'library-service'
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            action: keep
+            regex: library-service
+          - source_labels: [__meta_kubernetes_pod_container_port_number]
+            action: keep
+            regex: "8000"
+        metrics_path: '/metrics'
+
+      - job_name: 'webui-service'
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            action: keep
+            regex: webui-service
+          - source_labels: [__meta_kubernetes_pod_container_port_number]
+            action: keep
+            regex: "3000"
+        metrics_path: '/metrics'
+
+      - job_name: 'pyroscope'
+        static_configs:
+          - targets: ['{{ include "observability-stack.fullname" . }}-pyroscope:4040']
+    
   alertmanager:
     enabled: false
     
@@ -158,9 +183,12 @@ loki:
   gateway:
     enabled: false
     
-  # Disable ingress for now due to complex path handling
   ingress:
-    enabled: false
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - loki.local
+    path: /
 
 # Tempo configuration
 tempo:
@@ -262,6 +290,21 @@ promtail:
               - __meta_kubernetes_pod_uid
               - __meta_kubernetes_pod_container_name
             target_label: __path__
+
+# Alloy configuration (custom deployment)
+alloy:
+  enabled: true
+  image:
+    repository: grafana/alloy
+    tag: latest
+    pullPolicy: IfNotPresent
+    
+  service:
+    type: ClusterIP
+    port: 12345
+    
+  ingress:
+    enabled: false
 
 # Pyroscope configuration (custom deployment)
 pyroscope:
