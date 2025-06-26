@@ -9,9 +9,29 @@ grafana:
   adminUser: admin
   adminPassword: admin
   
+  # Pyroscope plugin is built-in to Grafana 12.0.2, no need to install separately
+  
   persistence:
     enabled: true
     size: 1Gi
+  
+  # Security context to fix permission issues
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 472
+    runAsGroup: 472
+    fsGroup: 472
+  
+  # Init container security context
+  initChownData:
+    enabled: false
+  
+  # Pod security context
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 472
+    runAsGroup: 472
+    fsGroup: 472
     
   datasources:
     datasources.yaml:
@@ -25,7 +45,7 @@ grafana:
           
         - name: Loki
           type: loki
-          url: http://{{ .Release.Name }}-loki.{{ .Release.Namespace }}.svc.cluster.local:3100
+          url: http://observability-stack-loki.{{ .Release.Namespace }}.svc.cluster.local:3100
           access: proxy
           jsonData:
             httpHeaderName1: "X-Scope-OrgID"
@@ -34,7 +54,7 @@ grafana:
           
         - name: Tempo
           type: tempo
-          url: http://{{ .Release.Name }}-tempo.{{ .Release.Namespace }}.svc.cluster.local:3100
+          url: http://observability-stack-tempo.{{ .Release.Namespace }}.svc.cluster.local:3200
           access: proxy
           jsonData:
             httpMethod: GET
@@ -62,6 +82,7 @@ grafana:
             lokiSearch:
               datasourceUid: loki
               
+        # Pyroscope datasource - now enabled since plugin is built-in to Grafana 12.0.2
         - name: Pyroscope
           type: pyroscope
           url: http://{{ .Release.Name }}-pyroscope.{{ .Release.Namespace }}.svc.cluster.local:4040
@@ -77,6 +98,29 @@ grafana:
   sidecar:
     dashboards:
       enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+      
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: ''
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+            
+  dashboards:
+    default:
+      node-exporter-full:
+        gnetId: 1860
+        revision: 37
+        datasource: Prometheus
       
 # Prometheus configuration
 prometheus:
@@ -146,9 +190,18 @@ loki:
   # Use single binary deployment for simplicity
   deploymentMode: SingleBinary
   
+  # Global image override
+  image:
+    repository: grafana/loki
+    tag: "3.3.0"
+  
   loki:
     auth_enabled: false
     
+    # Single binary mode configuration
+    common:
+      replication_factor: 1
+      
     storage:
       type: filesystem
       
@@ -165,11 +218,21 @@ loki:
     limits_config:
       retention_period: 168h  # 7 days
       
+    # Ingester configuration for single binary
+    ingester:
+      lifecycler:
+        ring:
+          replication_factor: 1
+      
   singleBinary:
     replicas: 1
     persistence:
       enabled: true
       size: 1Gi
+    # Override image to use a more stable version
+    image:
+      repository: grafana/loki
+      tag: "3.3.0"
       
   # Disable distributed components
   backend:

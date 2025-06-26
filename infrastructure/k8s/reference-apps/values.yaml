@@ -37,6 +37,7 @@ libraryService:
   env:
     OTEL_EXPORTER_OTLP_ENDPOINT: "http://observability-stack-tempo.observability.svc.cluster.local:4317"
     PYROSCOPE_SERVER: "http://observability-stack-pyroscope.observability.svc.cluster.local:4040"
+    LOKI_URL: "http://observability-stack-loki.observability.svc.cluster.local:3100/loki/api/v1/push"
     OTEL_SERVICE_NAME: "library-service"
     PYTHONUNBUFFERED: "1"
     LOG_LEVEL: "info"
@@ -106,6 +107,7 @@ webuiService:
     LIBRARY_SERVICE_URL: "http://reference-apps-library-service:8000"
     OTEL_EXPORTER_OTLP_ENDPOINT: "http://observability-stack-tempo.observability.svc.cluster.local:4317"
     PYROSCOPE_SERVER_ADDRESS: "http://observability-stack-pyroscope.observability.svc.cluster.local:4040"
+    LOKI_URL: "http://observability-stack-loki.observability.svc.cluster.local:3100/loki/api/v1/push"
     OTEL_SERVICE_NAME: "webui-service"
     NODE_ENV: "production"
     LOG_LEVEL: "info"

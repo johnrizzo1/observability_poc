@@ -15,10 +15,10 @@ import pyroscope
 # Configure Pyroscope profiling
 pyroscope.configure(
     application_name="library-service",
-    server_address="http://pyroscope:4040",
+    server_address=os.getenv("PYROSCOPE_SERVER", "http://pyroscope:4040"),
     tags={
         "service": "library-service",
-        "environment": "development"
+        "environment": os.getenv("NODE_ENV", "development")
     }
 )
 
@@ -32,7 +32,7 @@ formatter = jsonlogger.JsonFormatter()
 console_handler.setFormatter(formatter)
 
 # Loki handler for direct log shipping
-loki_handler = LokiHandler(loki_url="http://loki:3100/loki/api/v1/push", service_name="library")
+loki_handler = LokiHandler(loki_url=os.getenv("LOKI_URL", "http://loki:3100/loki/api/v1/push"), service_name="library")
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)

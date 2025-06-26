@@ -37,7 +37,11 @@ const logger = winston.createLogger({
   ),
   defaultMeta: { service: 'webui' },
   transports: [
-    new winston.transports.Console()
+    new winston.transports.Console(),
+    new LokiTransport({
+      lokiUrl: process.env.LOKI_URL || 'http://loki:3100/loki/api/v1/push',
+      serviceName: 'webui'
+    })
   ]
 });
 
