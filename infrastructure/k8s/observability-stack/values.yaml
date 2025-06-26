@@ -9,7 +9,10 @@ grafana:
   adminUser: admin
   adminPassword: admin
   
-  # Pyroscope plugin is built-in to Grafana 12.0.2, no need to install separately
+  # Install Pyroscope plugin
+  plugins:
+    - pyroscope-panel
+    - pyroscope-datasource
   
   persistence:
     enabled: true
@@ -84,7 +87,7 @@ grafana:
               
         # Pyroscope datasource - now enabled since plugin is built-in to Grafana 12.0.2
         - name: Pyroscope
-          type: pyroscope
+          type: grafana-pyroscope-datasource
           url: http://{{ .Release.Name }}-pyroscope.{{ .Release.Namespace }}.svc.cluster.local:4040
           access: proxy
   
@@ -373,8 +376,8 @@ alloy:
 pyroscope:
   enabled: true
   image:
-    repository: pyroscope/pyroscope
-    tag: latest
+    repository: grafana/pyroscope
+    tag: "1.9.0"
     pullPolicy: IfNotPresent
     
   persistence:

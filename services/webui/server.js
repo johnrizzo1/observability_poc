@@ -2,7 +2,7 @@
 const Pyroscope = require('@pyroscope/nodejs');
 
 Pyroscope.init({
-  serverAddress: process.env.PYROSCOPE_SERVER_ADDRESS || 'http://pyroscope:4040',
+  serverAddress: process.env.PYROSCOPE_SERVER_ADDRESS || 'http://observability-stack-pyroscope.observability.svc.cluster.local:4040',
   appName: 'webui-service',
   tags: {
     service: 'webui-service',

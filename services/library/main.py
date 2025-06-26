@@ -15,7 +15,7 @@ import pyroscope
 # Configure Pyroscope profiling
 pyroscope.configure(
     application_name="library-service",
-    server_address=os.getenv("PYROSCOPE_SERVER", "http://pyroscope:4040"),
+    server_address=os.getenv("PYROSCOPE_SERVER", "http://observability-stack-pyroscope.observability.svc.cluster.local:4040"),
     tags={
         "service": "library-service",
         "environment": os.getenv("NODE_ENV", "development")
