@@ -104,6 +104,15 @@ grafana:
       label: grafana_dashboard
       labelValue: "1"
       searchNamespace: ALL
+    datasources:
+      enabled: false  # Disable sidecar datasource provisioning to use file-based provisioning
+  
+  # Force enable datasource provisioning
+  grafana.ini:
+    paths:
+      provisioning: /etc/grafana/provisioning
+    provisioning:
+      datasources: /etc/grafana/provisioning/datasources
       
   dashboardProviders:
     dashboardproviders.yaml:
@@ -220,6 +229,14 @@ loki:
             
     limits_config:
       retention_period: 168h  # 7 days
+      volume_enabled: true
+      
+    query_range:
+      results_cache:
+        cache:
+          embedded_cache:
+            enabled: true
+            max_size_mb: 100
       
     # Ingester configuration for single binary
     ingester:

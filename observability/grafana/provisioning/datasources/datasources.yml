@@ -13,12 +13,35 @@ datasources:
     access: proxy
     url: http://loki:3100
     editable: true
+    uid: loki
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - datasourceUid: tempo
+          matcherRegex: 'trace_id["\s:=]+([A-Fa-f0-9]+)'
+          name: TraceID
+          url: '${__value.raw}'
+        - datasourceUid: tempo
+          matcherRegex: 'span_id["\s:=]+([A-Fa-f0-9]+)'
+          name: SpanID
+          url: '${__value.raw}'
 
   - name: Tempo
     type: tempo
     access: proxy
     url: http://tempo:3200
     editable: true
+    uid: tempo
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki
+        tags: ['service.name', 'cluster', 'namespace', 'pod']
+        mappedTags: [{ key: 'service.name', value: 'service' }]
+        mapTagNamesEnabled: true
+        spanStartTimeShift: '-1h'
+        spanEndTimeShift: '1h'
+        filterByTraceID: true
+        filterBySpanID: false
 
   - name: Mimir
     type: prometheus
